@@ -425,9 +425,15 @@ async fn tls_connect(
 
     crate::ensure_default_crypto_provider();
 
-    let roots = rustls::RootCertStore {
+    let mut roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
+    let apple_root = rustls::pki_types::CertificateDer::from_slice(
+        include_bytes!("apple_root_ca.der"),
+    );
+    roots
+        .add(apple_root)
+        .map_err(|e| IdeviceError::Http(format!("apple root ca: {e}")))?;
     let config = rustls::ClientConfig::builder()
         .with_root_certificates(roots)
         .with_no_client_auth();
