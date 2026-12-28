@@ -114,9 +114,10 @@ impl<R: RpPairingSocketProvider> RemotePairingClient<R> {
     where
         Fut: std::future::Future<Output = String>,
     {
-        self.attempt_pair_verify().await?;
+        let has_device_key = pairing_file.device_public_key.is_some();
+        self.handshake_with_options(has_device_key).await?;
 
-        if self.validate_pairing(pairing_file).await.is_err() {
+        if !has_device_key || self.validate_pairing(pairing_file).await.is_err() {
             self.pair(pairing_file, pin_callback).await?;
         }
         Ok(())
@@ -334,7 +335,14 @@ impl<R: RpPairingSocketProvider> RemotePairingClient<R> {
     }
 
     pub async fn attempt_pair_verify(&mut self) -> Result<plist::Value, IdeviceError> {
-        debug!("Sending attemptPairVerify");
+        self.handshake_with_options(true).await
+    }
+
+    async fn handshake_with_options(
+        &mut self,
+        attempt_pair_verify: bool,
+    ) -> Result<plist::Value, IdeviceError> {
+        debug!("Sending handshake (attemptPairVerify={attempt_pair_verify})");
         self.inner
             .send_plain(
                 plist!({
@@ -343,7 +351,7 @@ impl<R: RpPairingSocketProvider> RemotePairingClient<R> {
                             "handshake": {
                                 "_0": {
                                     "hostOptions": {
-                                        "attemptPairVerify": true
+                                        "attemptPairVerify": attempt_pair_verify
                                     },
                                     "wireProtocolVersion": plist::Value::Integer(WIRE_PROTOCOL_VERSION.into()),
                                 }
